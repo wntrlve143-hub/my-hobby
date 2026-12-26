@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Hobby Making</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Nunito:wght@400;700&family=Courier+Prime&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fbf6ea;--card:#fffdf7;--ink:#3d3a32;--soft:#6d685b;--green:#4f7358;--on:#fff;--pink:#f2c4c4;--line:#e5dcc6}
+:root.dark{--bg:#1e2430;--card:#283041;--ink:#f1ecdf;--soft:#bdb8aa;--green:#9cc7a3;--on:#17241a;--pink:#8d5f70;--line:#3b465c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.6 Nunito,system-ui,sans-serif}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;line-height:1.25;margin:.4em 0}
+a{color:var(--green)}
+nav{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:12px;position:sticky;top:0;background:var(--bg);border-bottom:2px dashed var(--line);z-index:2}
+nav a{padding:6px 10px;border-radius:99px;text-decoration:none;font-weight:700}
+nav a.on{background:var(--green);color:var(--on)}
+main{max-width:760px;margin:auto;padding:16px 16px 60px}
+button,input,select,textarea{font:inherit;color:inherit;border-radius:14px;border:2px solid var(--line);background:var(--card);padding:9px 14px}
+input,select,textarea{width:100%}
+button{cursor:pointer;font-weight:700}
+button.main{background:var(--green);color:var(--on);border-color:var(--green)}
+.card{background:var(--card);border:2px solid var(--line);border-radius:22px;padding:18px;margin:14px 0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.grow{flex:1;min-width:150px}
+.soft{color:var(--soft)}
+.bar{height:12px;background:var(--line);border-radius:9px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--green);transition:width .4s}
+.track{display:flex;gap:14px;align-items:center;text-decoration:none;color:var(--ink);padding:12px;border-radius:16px}
+.track:hover{background:var(--bg)}
+.disc{width:58px;height:58px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:26px;background:radial-gradient(circle,var(--card) 0 16px,var(--pink) 17px)}
+.player{text-align:center}
+.player .disc{width:130px;height:130px;font-size:48px;margin:auto;background:repeating-radial-gradient(circle,var(--pink) 0 8px,var(--card) 9px 11px)}
+label{display:block;font-weight:700;margin-top:10px}
+.step{display:flex;gap:12px;align-items:flex-start;padding:6px 0;font-weight:400;margin:0}
+.step input{width:24px;height:24px;flex:none;margin-top:3px;accent-color:var(--green)}
+.done span{text-decoration:line-through;color:var(--soft)}
+.receipt{background:#fffef9;color:#333;font-family:'Courier Prime',monospace;max-width:340px;margin:18px auto;padding:22px;border-top:10px solid var(--c);box-shadow:0 8px 22px #0002;text-align:center;overflow-wrap:anywhere}
+.receipt hr{border:0;border-top:2px dashed #999}
+.print-in{animation:out 1.4s steps(18)}
+@keyframes out{from{clip-path:inset(0 0 100% 0);transform:translateY(-30px)}to{clip-path:inset(0)}}
+@media(prefers-reduced-motion:reduce){.print-in{animation:none}}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:14px;display:none;width:max-content;max-width:90vw;z-index:3}
+@media print{body{background:#fff}nav,#toast,.noprint{display:none!important}body.one .receipt:not(.printing){display:none}.receipt{box-shadow:none;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<nav><a href="#home">Home</a><a href="#hobbies">Hobbies</a><a href="#tracker">Tracker</a><a href="#receipts">Receipts</a><button id="dark" aria-label="Toggle dark mode">🌙</button></nav>
+<main id="app"></main>
+<div id="toast" role="status"></div>
+<script src="config.js"></script>
+<script>
+const $=s=>document.querySelector(s), app=$('#app'), KEY='hobbyMaking';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v);return true}catch{return false}}};
+let data={hobbies:{}}, query='', filter='all', fresh='', syncPush=null, syncState='';
+try{const d=JSON.parse(store.get(KEY));if(d&&d.hobbies)data=d}catch{}
+
+const CATS={Craft:'🧶',Art:'🎨',Music:'🎵',Food:'🍰',Words:'📚',Movement:'🌿',Other:'✨'};
+const ADVANCE=['# Sharpen','Name your weakest part','Practice only that for 20 minutes','# Stretch','Study one work by someone better than you','Try one technique you have never used','# Create','Make one original piece without a tutorial','Ask someone for feedback'];
+const TEMPLATES={
+ Make:['# Peek','Watch one beginner video','Save one picture of what you want to make','# Gather','List the cheapest materials needed','Borrow or buy only those','# First try','Do one 20-minute practice','Make a tiny, imperfect first piece','# Finish','Make the piece you pictured','Take a photo of it'],
+ Skill:['# Peek','Find one beginner lesson','Write down why you want this','# Basics','Practice 15 minutes','Practice 15 minutes on another day','Note what feels hard','# Grow','Work on the hard part','Do one small full attempt','# Show','Record or share your result'],
+ 'Tiny start':['# Just begin','Spend 10 minutes looking it up','Try it once, badly on purpose','Decide one next step']};
+
+function parsePlan(text){
+ const out=[];
+ for(let line of text.split('\n')){
+  line=line.trim();if(!line||line.startsWith('```'))continue;
+  const head=/^#+\s*/.test(line);
+  line=line.replace(/^(#+|[-*•]|\d+[.)])\s*/,'').replace(/^\[[ xX]?\]\s*/,'').replace(/\*\*/g,'').trim();
+  if(!line)continue;
+  if(head)out.push({id:uid(),title:line,steps:[],note:'',doneAt:0});
+  else{if(!out.length)out.push({id:uid(),title:'First steps',steps:[],note:'',doneAt:0});out.at(-1).steps.push({id:uid(),text:line,done:false})}
+ }
+ return out.filter(m=>m.steps.length);
+}
+const prompt_=h=>`I want to learn or make this hobby: ${h.name}. ${h.why?'My reason: '+h.why+'. ':''}${lvl(h)===1?'I am a beginner.':'I want to advance to '+levelName(lvl(h))+'. I already completed: '+h.milestones.filter(m=>(m.lv||1)<lvl(h)).flatMap(m=>m.steps.map(s=>s.text)).join('; ')+'. Make this plan harder and do not repeat those.'} Give me a step-by-step plan with 3 to 5 milestones, each with 2 to 5 small steps that take under an hour. Reply with only this format, no introduction:
+## Milestone name
+- Step
+- Step`;
+
+const live=()=>Object.values(data.hobbies).filter(h=>!h.deleted).sort((a,b)=>b.updatedAt-a.updatedAt);
+const LEVELS=['','Beginner','Intermediate','Advanced','Master'];
+const lvl=h=>h.level||1, levelName=n=>'Level '+n+' · '+(LEVELS[n]||'Master');
+const atLevel=(h,n)=>h.milestones.filter(m=>(m.lv||1)===n), cur=h=>atLevel(h,lvl(h));
+const steps=h=>cur(h).flatMap(m=>m.steps);
+const pct=h=>{const s=steps(h);return s.length?Math.floor(s.filter(x=>x.done).length/s.length*100):0};
+const rank=p=>p===100?['🍎','Orchard']:p>=60?['🌸','Bloom']:p>=25?['🌿','Sprout']:['🌱','Seedling'];
+const status=h=>pct(h)===100?'finished':pct(h)>0||lvl(h)>1?'growing':'new';
+const bar=p=>`<div class="bar" role="progressbar" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></div>`;
+
+function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(e.t);e.t=setTimeout(()=>e.style.display='none',3500)}
+function save(h){if(h)h.updatedAt=Date.now();if(!store.set(KEY,JSON.stringify(data)))toast('This browser is not saving. Download a backup.');syncPush&&syncPush()}
+function merge(other){for(const [id,h] of Object.entries(other?.hobbies||{})){const mine=data.hobbies[id];if(!mine||h.updatedAt>mine.updatedAt)data.hobbies[id]=h}}
+
+function mascot(){return `<svg viewBox="0 0 600 260" width="100%" role="img" aria-label="A bunny beside a green-gabled cottage in a flower field" style="border-radius:22px;display:block">
+<rect width="600" height="260" fill="#cfe6ee"/><circle cx="510" cy="55" r="28" fill="#ffe39a"/>
+<g fill="#fff"><ellipse cx="110" cy="55" rx="48" ry="17"/><ellipse cx="145" cy="45" rx="32" ry="17"/></g>
+<path d="M0 180Q150 110 320 175T600 160V260H0Z" fill="#a9c99a"/><path d="M0 215Q200 170 400 215T600 205V260H0Z" fill="#83ad79"/>
+<rect x="345" y="120" width="130" height="80" fill="#fff8ea"/><path d="M332 125L378 75L424 125ZM405 125L446 82L488 125Z" fill="#4f7358"/>
+<rect x="397" y="158" width="28" height="42" rx="12" fill="#b9785a"/><g fill="#f6d27c"><rect x="361" y="140" width="22" height="22" rx="4"/><rect x="440" y="140" width="22" height="22" rx="4"/></g>
+<g fill="#fff" stroke="#6b5b53" stroke-width="3"><ellipse cx="165" cy="133" rx="11" ry="34" transform="rotate(-10 165 133)"/><ellipse cx="203" cy="133" rx="11" ry="34" transform="rotate(10 203 133)"/><ellipse cx="184" cy="222" rx="30" ry="28"/><circle cx="184" cy="180" r="35"/></g>
+<g fill="#4a3f3a"><circle cx="172" cy="178" r="4"/><circle cx="196" cy="178" r="4"/></g><path d="M178 190q6 6 12 0" fill="none" stroke="#4a3f3a" stroke-width="3"/>
+<g fill="#f2b5b5"><circle cx="162" cy="190" r="6"/><circle cx="206" cy="190" r="6"/><path d="M184 219l-18-9v18zM184 219l18-9v18z"/></g>
+<g>${[40,85,120,250,290,330,520,560].map((x,i)=>`<circle cx="${x}" cy="${228+(i%3)*9}" r="7" fill="${i%2?'#fff':'#f2a9b4'}"/><circle cx="${x}" cy="${228+(i%3)*9}" r="2.5" fill="#f6c945"/>`).join('')}</g></svg>`}
+
+const pages={
+ home(){const h=live(),next=h.find(x=>status(x)==='growing')||h.find(x=>status(x)==='new');
+  app.innerHTML=`${mascot()}<h1>The Hobby Making</h1><p>2027 is for making your ideas real. Write one down, break it into small steps, and collect a receipt for every milestone.</p>
+  <div class="card"><h2>${next?'Where you left off':'Start here'}</h2><p>${next?esc(next.name)+' · '+pct(next)+'% done':'Add your first hobby. A tiny one is perfect.'}</p><a href="#${next?'h/'+next.id:'hobbies'}"><button class="main">${next?'Continue':'Add a hobby'}</button></a></div>
+  <div class="card"><h3>Sync and backup</h3><p class="soft" id="sync"></p><div class="row"><button id="login" hidden></button><button id="out">Download backup</button><button id="in">Restore backup</button><input type="file" id="file" accept=".json" hidden></div></div>`;
+  paintSync();
+  $('#out').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='hobby-backup.json';a.click()};
+  $('#in').onclick=()=>$('#file').click();
+  $('#file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!d.hobbies||!Object.values(d.hobbies).every(x=>x.deleted||Array.isArray(x.milestones)))throw 0;
+    Object.values(d.hobbies).forEach(x=>x.updatedAt=Date.now());merge(d);save();render();toast('Backup restored')}catch{toast('That file is not a hobby backup')}};
+ },
+ hobbies(){
+  app.innerHTML=`<h1>My hobby playlist</h1><form class="card" id="add"><label for="n">New hobby</label><input id="n" required maxlength="60" placeholder="e.g. Crochet a tote bag">
+  <div class="row" style="margin-top:10px"><select id="c" class="grow" aria-label="Category">${Object.keys(CATS).map(k=>`<option value="${k}">${CATS[k]} ${k}</option>`).join('')}</select><button class="main">Add</button></div></form>
+  <div class="row"><input id="q" class="grow" placeholder="Search" aria-label="Search" value="${esc(query)}"><select id="f" class="grow" aria-label="Filter">${[['all','All'],['new','Not started'],['growing','In progress'],['finished','Finished'],...Object.keys(CATS).map(k=>[k,k])].map(([v,t])=>`<option value="${v}" ${v===filter?'selected':''}>${t}</option>`).join('')}</select></div><div class="card" id="list"></div>`;
+  const list=()=>{const l=live().filter(h=>h.name.toLowerCase().includes(query.toLowerCase())&&(filter==='all'||status(h)===filter||h.cat===filter));
+   $('#list').innerHTML=l.map(h=>`<a class="track" href="#h/${esc(h.id)}"><div class="disc">${CATS[h.cat]||'✨'}</div><div class="grow"><b>${esc(h.name)}</b><div class="soft">${esc(h.cat)} · ${pct(h)}%</div>${bar(pct(h))}</div><span>▶</span></a>`).join('')||'<p class="soft">Nothing here yet.</p>'};
+  list();
+  $('#q').oninput=e=>{query=e.target.value;list()};$('#f').onchange=e=>{filter=e.target.value;list()};
+  $('#add').onsubmit=e=>{e.preventDefault();const name=$('#n').value.trim();if(!name)return;const h={id:uid(),name,cat:$('#c').value,why:'',resources:[],milestones:[]};data.hobbies[h.id]=h;save(h);location.hash='h/'+h.id};
+ },
+ h(id){
+  const h=data.hobbies[id];if(!h||h.deleted){location.hash='hobbies';return}
+  const p=pct(h),all=steps(h),next=all.find(s=>!s.done),has=all.length;
+  app.innerHTML=`<a href="#hobbies">← Playlist</a><div class="card player"><div class="disc">${CATS[h.cat]||'✨'}</div><h1>${esc(h.name)}</h1><p class="soft">${levelName(lvl(h))}<br>${rank(p).join(' ')} · ${p}%</p>${bar(p)}
+  <p>${next?'Up next: <b>'+esc(next.text)+'</b>':has?'Finished. You made it real.':'No plan yet. Make one below.'}</p>${next?'<button class="main" id="nx">✓ Mark done</button>':''}${p===100?'<button class="main" id="adv">⬆ Advance to '+levelName(lvl(h)+1)+'</button>':''}${lvl(h)>1&&!cur(h).some(m=>m.doneAt||m.steps.some(s=>s.done))?'<button id="back">Go back a level</button>':''}</div>
+  <h2>Step-by-step guide</h2>${cur(h).map(m=>`<div class="card"><h3>${m.doneAt?'🎀 ':''}${esc(m.title)}</h3>${m.steps.map(s=>`<label class="step ${s.done?'done':''}"><input type="checkbox" data-s="${esc(s.id)}" ${s.done?'checked':''}><span>${esc(s.text)}</span></label>`).join('')}</div>`).join('')}
+  ${lvl(h)>1?'<details class="card"><summary><b>Earlier levels</b></summary>'+h.milestones.filter(m=>(m.lv||1)<lvl(h)).map(m=>'<h3>'+esc(levelName(m.lv||1))+': '+esc(m.title)+'</h3><ul>'+m.steps.map(s=>'<li>'+esc(s.text)+'</li>').join('')+'</ul>').join('')+'</details>':''}
+  <details class="card" ${has?'':'open'}><summary><b>${has?'Edit the plan':'Make a plan'}</b></summary>
+   <p>1. Copy the prompt, paste it into any AI chat.<br>2. Paste the answer in the box, then save.</p><button id="cp">Copy AI prompt</button>
+   <p>Low energy? Use a ready-made plan:</p><div class="row">${(lvl(h)>1?['Level up']:Object.keys(TEMPLATES)).map(k=>`<button data-t="${k}">${k}</button>`).join('')}</div>
+   <label for="plan">Plan (## for a milestone, - for a step)</label><textarea id="plan" rows="10">${esc(cur(h).map(m=>'## '+m.title+'\n'+m.steps.map(s=>'- '+s.text).join('\n')).join('\n\n'))}</textarea><button class="main" id="sp">Save plan</button></details>
+  <h2>Resources</h2><div class="card">${h.resources.map((r,i)=>`<div class="row"><a class="grow" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a><button data-r="${i}" aria-label="Remove resource">✕</button></div>`).join('')||'<p class="soft">Save videos and links here.</p>'}
+   <form id="res"><label for="rt">Name</label><input id="rt" required><label for="ru">Link</label><input id="ru" type="url" required placeholder="https://"><p><button>Add link</button></p></form></div>
+  <h2>Hall of receipts</h2>${receipts(h).map(receiptHTML).join('')||'<p class="soft">Finish a milestone to print your first one.</p>'}
+  <details class="card noprint"><summary><b>Edit or delete hobby</b></summary><form id="ed"><label for="en">Name</label><input id="en" required maxlength="60" value="${esc(h.name)}"><label for="ec">Category</label><select id="ec">${Object.keys(CATS).map(k=>`<option ${k===h.cat?'selected':''}>${k}</option>`).join('')}</select><label for="ew">Why I want this</label><textarea id="ew" rows="3">${esc(h.why)}</textarea><div class="row"><button class="main">Save</button><button type="button" id="del">Delete hobby</button></div></form></details>`;
+  const toggle=(sid,val)=>{for(const m of h.milestones)for(const s of m.steps)if(s.id===sid){s.done=val;const all=m.steps.every(x=>x.done);
+     if(all&&!m.doneAt){m.doneAt=Date.now();fresh=h.id+m.id;toast('🧾 Receipt printed! Scroll to the hall of receipts.')}if(!all)m.doneAt=0}
+   save(h);const y=scrollY;render();scrollTo(0,y)};
+  app.querySelectorAll('[data-s]').forEach(c=>c.onchange=()=>toggle(c.dataset.s,c.checked));
+  if(next)$('#nx').onclick=()=>toggle(next.id,true);
+  $('#cp').onclick=async()=>{try{await navigator.clipboard.writeText(prompt_(h));toast('Prompt copied')}catch{$('#plan').value=prompt_(h);toast('Copy the text in the box')}};
+  app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{$('#plan').value=(lvl(h)>1?ADVANCE:TEMPLATES[b.dataset.t]).map(x=>x.startsWith('#')?'#'+x:'- '+x).join('\n')});
+  $('#sp').onclick=()=>{const ms=parsePlan($('#plan').value);if(!ms.length&&$('#plan').value.trim())return toast('No steps found. Start each step with -');
+   for(const m of ms){m.lv=lvl(h);const old=cur(h).find(o=>o.title===m.title);if(!old)continue;m.id=old.id;m.note=old.note;
+    for(const s of m.steps){const o=old.steps.find(x=>x.text===s.text);if(o){s.done=o.done;s.id=o.id}}
+    if(m.steps.every(s=>s.done))m.doneAt=old.doneAt||Date.now()}
+   const lost=cur(h).filter(o=>o.doneAt&&!ms.some(m=>m.id===o.id&&m.doneAt));
+   if(lost.length&&!confirm('This removes '+lost.length+' receipt(s). Save anyway?'))return;
+   h.milestones=[...h.milestones.filter(m=>(m.lv||1)!==lvl(h)),...ms];save(h);render();toast('Plan saved')};
+  if(p===100)$('#adv').onclick=()=>{h.level=lvl(h)+1;save(h);render();scrollTo(0,0);toast('Welcome to '+levelName(h.level)+'. Make your next plan below.')};
+  if($('#back'))$('#back').onclick=()=>{const gone=cur(h);h.milestones=h.milestones.filter(m=>!gone.includes(m));h.level=lvl(h)-1;save(h);render()};
+  $('#res').onsubmit=e=>{e.preventDefault();const url=$('#ru').value.trim();if(!/^https?:\/\//i.test(url))return toast('The link must start with http');h.resources.push({title:$('#rt').value.trim(),url});save(h);render()};
+  app.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{h.resources.splice(+b.dataset.r,1);save(h);render()});
+  $('#ed').onsubmit=e=>{e.preventDefault();h.name=$('#en').value.trim()||h.name;h.cat=$('#ec').value;h.why=$('#ew').value.trim();save(h);render();toast('Saved')};
+  $('#del').onclick=()=>{if(confirm('Delete this hobby and its receipts?')){data.hobbies[id]={id,deleted:true};save(data.hobbies[id]);location.hash='hobbies'}};
+  wireReceipts();
+ },
+ tracker(){const l=live().sort((a,b)=>lvl(b)-lvl(a)||pct(b)-pct(a));
+  app.innerHTML=`<h1>Garden ranks</h1><p class="soft">🌱 Seedling 0% · 🌿 Sprout 25% · 🌸 Bloom 60% · 🍎 Orchard 100%</p>${l.map((h,i)=>`<a class="card track" href="#h/${esc(h.id)}"><b>#${i+1}</b><div class="disc">${rank(pct(h))[0]}</div><div class="grow"><b>${esc(h.name)}</b><div class="soft">${levelName(lvl(h))} · ${rank(pct(h))[1]} · ${pct(h)}%</div>${bar(pct(h))}</div></a>`).join('')||'<p>Add a hobby to start your garden.</p>'}`},
+ receipts(){const l=live().flatMap(receipts).sort((a,b)=>b.at-a.at);
+  app.innerHTML=`<h1 class="noprint">Receipts</h1>${l.length?'<p class="noprint"><button id="pa">Print all</button></p>':''}${l.map(receiptHTML).join('')||'<p>No receipts yet. Your first milestone prints one.</p>'}`;
+  if(l.length)$('#pa').onclick=()=>print();wireReceipts()}
+};
+
+function receipts(h){const r=h.milestones.filter(m=>m.doneAt).map(m=>({h,m,key:h.id+m.id,title:m.title,items:m.steps.map(s=>s.text),at:m.doneAt,note:m.note}));
+ for(let n=1;n<=lvl(h);n++){const ms=atLevel(h,n);if(ms.length&&ms.every(m=>m.doneAt))r.push({h,m:null,n,key:h.id+'all'+n,title:'LEVEL '+n+' COMPLETE',items:ms.map(m=>m.title),at:Math.max(...ms.map(m=>m.doneAt)),note:h.levelNotes?.[n]||''})}
+ return r.sort((a,b)=>b.at-a.at)}
+const date=t=>new Date(t).toLocaleDateString('en-PH',{year:'numeric',month:'long',day:'numeric'});
+const color=r=>r.h.color||'#f2a9b4';
+function receiptHTML(r){return `<div data-key="${esc(r.key)}"><div class="receipt ${fresh===r.key?'print-in':''}" style="--c:${esc(color(r))}"><b>THE HOBBY MAKING</b><br>${date(r.at)}<hr><b>${esc(r.h.name)}</b><br>${esc(r.title)}<hr>${r.items.map(i=>'<div>✓ '+esc(i)+'</div>').join('')}<hr>${r.note?esc(r.note)+'<hr>':''}TOTAL: 1 idea made real<br>♡ thank you, maker ♡</div>
+ <div class="row noprint" style="justify-content:center"><button data-a="img">Save image</button><button data-a="print">Print</button><button data-a="note">Add note</button><input type="color" data-a="color" value="${esc(color(r))}" aria-label="Receipt color" style="width:60px;height:46px"></div></div>`}
+
+function drawReceipt(r){
+ const c=document.createElement('canvas'),x=c.getContext('2d'),W=720,font='30px "Courier Prime",monospace',lines=[];
+ x.font=font;
+ const add=t=>{let cur='';for(const ch of String(t).split(/(\s+)/)){if(x.measureText(cur+ch).width>W-90&&cur){lines.push(cur.trim());cur=''}cur+=ch;while(x.measureText(cur).width>W-90){let n=cur.length-1;while(x.measureText(cur.slice(0,n)).width>W-90)n--;lines.push(cur.slice(0,n));cur=cur.slice(n)}}lines.push(cur.trim())};
+ const rule='- '.repeat(15);
+ ['THE HOBBY MAKING',date(r.at),rule,r.h.name,r.title,rule,...r.items.map(i=>'✓ '+i),rule,...(r.note?[r.note,rule]:[]),'TOTAL: 1 idea made real','♡ thank you, maker ♡'].forEach(add);
+ c.width=W;c.height=lines.length*44+110;x.fillStyle='#fffef9';x.fillRect(0,0,W,c.height);x.fillStyle=color(r);x.fillRect(0,0,W,22);
+ x.fillStyle='#333';x.font=font;x.textAlign='center';lines.forEach((l,i)=>x.fillText(l,W/2,80+i*44));return c}
+
+function wireReceipts(){
+ const all=live().flatMap(receipts);
+ app.querySelectorAll('[data-key]').forEach(box=>{const r=all.find(x=>x.key===box.dataset.key);
+  box.querySelectorAll('[data-a]').forEach(b=>{const a=b.dataset.a;
+   if(a==='img')b.onclick=async()=>{await document.fonts.ready;const l=document.createElement('a');l.href=drawReceipt(r).toDataURL('image/png');l.download='receipt-'+date(r.at).replace(/\W+/g,'-')+'.png';l.click()};
+   if(a==='print')b.onclick=()=>{document.body.classList.add('one');box.firstElementChild.classList.add('printing');print()};
+   if(a==='note')b.onclick=()=>{const n=prompt('A note to yourself:',r.note);if(n===null)return;if(r.m)r.m.note=n.slice(0,200);else(r.h.levelNotes??={})[r.n]=n.slice(0,200);save(r.h);render()};
+   if(a==='color')b.onchange=()=>{r.h.color=b.value;save(r.h);render()};
+  })});
+}
+addEventListener('afterprint',()=>{document.body.classList.remove('one');document.querySelectorAll('.printing').forEach(e=>e.classList.remove('printing'))});
+
+function render(){const [page,id]=(location.hash.slice(1)||'home').split('/');(pages[page]||pages.home)(id);
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+(page==='h'?'hobbies':page)))}
+addEventListener('hashchange',()=>{fresh='';render();scrollTo(0,0)});
+const setDark=d=>{document.documentElement.classList.toggle('dark',d);$('#dark').textContent=d?'☀️':'🌙'};
+setDark((store.get('dark')??(matchMedia('(prefers-color-scheme: dark)').matches?'1':'0'))==='1');
+$('#dark').onclick=()=>{const d=!document.documentElement.classList.contains('dark');setDark(d);store.set('dark',d?'1':'0')};
+
+let authAction=null,authLabel='';
+function paintSync(){const s=$('#sync'),b=$('#login');if(!s)return;s.textContent=syncState||'Saved on this device only. See README.md to turn on sync.';if(authAction){b.hidden=false;b.textContent=authLabel;b.onclick=authAction}}
+async function startSync(cfg){
+ const base='https://www.gstatic.com/firebasejs/10.12.2/firebase-';
+ try{
+  syncState='Connecting...';paintSync();
+  const [A,U,F]=await Promise.all(['app','auth','firestore'].map(n=>import(base+n+'.js')));
+  const fb=A.initializeApp(cfg),auth=U.getAuth(fb),db=F.getFirestore(fb);let stop=null;
+  const say=t=>{syncState=t;paintSync()};
+  U.onAuthStateChanged(auth,user=>{
+   stop&&stop();stop=null;syncPush=null;
+   if(!user){authLabel='Sign in to sync';authAction=()=>U.signInWithPopup(auth,new U.GoogleAuthProvider()).catch(e=>toast('Sign-in failed: '+e.code));return say('Not signed in. Saved on this device only.')}
+   authLabel='Sign out';authAction=()=>U.signOut(auth);
+   const ref=F.doc(db,'users',user.uid),fail=e=>say('Sync problem ('+e.code+'). Your data is still saved on this device.');
+   syncPush=()=>F.runTransaction(db,async t=>{const snap=await t.get(ref);if(snap.exists())merge(JSON.parse(snap.data().json));t.set(ref,{json:JSON.stringify(data)})}).then(()=>{store.set(KEY,JSON.stringify(data));say('Synced as '+user.email)}).catch(fail);
+   stop=F.onSnapshot(ref,snap=>{if(!snap.exists())return;const before=JSON.stringify(data);merge(JSON.parse(snap.data().json));
+     if(before!==JSON.stringify(data)){store.set(KEY,JSON.stringify(data));if(!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName))render()}},fail);
+   syncPush();say('Signed in as '+user.email);
+  });
+  addEventListener('online',()=>syncPush&&syncPush());
+ }catch{syncState='Could not reach sync. Saved on this device only.';paintSync()}
+}
+render();
+if(window.FIREBASE_CONFIG)startSync(window.FIREBASE_CONFIG);
+</script>
+</body>
+</html>
